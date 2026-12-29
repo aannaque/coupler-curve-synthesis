@@ -1,5 +1,7 @@
 # Fully Analytical Four-Bar Coupler-Curve Synthesis
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.22172112.svg)](https://doi.org/10.5281/zenodo.22172112)
+
 Reference Python implementation for the paper:
 **"Algebraic Redundancy, Point-Based Extensions, and Practical Selection for
 Fully Analytical Four-Bar Coupler-Curve Synthesis"** (A. Aannaque, 2026),
@@ -14,10 +16,11 @@ providing:
   coefficients using `sympy` (not taken from the original paper's
   intermediate formulas), verified to reproduce their Tables 1-4 and Figs.
   3-5 exactly.
-* A constant-time algebraic validity certificate for any 15-coefficient CCE,
-  identifying two previously unremarked algebraic relations alongside the
-  four the original method leaves unused (six total, matching the proven
-  codimension-6 redundancy).
+* A search-free algebraic validity certificate for any 15-coefficient CCE:
+  six residuals (k11, k13, k14, k15, k6-k9, k10+k12) that vanish for a genuine
+  coupler curve -- the four coefficients the original method leaves unused
+  plus two relations hidden among the eleven it uses -- matching the
+  numerically verified codimension-6 redundancy.
 * A complete fit-seed-polish pipeline (`scipy.optimize.least_squares`,
   trust-region-reflective) to synthesize a linkage directly from discrete
   task points rather than a known exact CCE.
@@ -46,7 +49,8 @@ in a process.
 | `coupler_curve_synthesis.py` | Core re-derivation of the CCE, `solve_case`/`solve_from_polynomial` (the exact solver), `validate_coupler_curve` (the six-relation redundancy certificate), and reproduction of Wu et al.'s Tables 1-4 and Figs. 3-5. |
 | `precision_point_synthesis.py` | The fit-seed-polish pipeline (`synthesize_from_points`) and the noise-free/noisy demonstrations that produce this paper's Fig. 1 and Fig. 2. Imports `coupler_curve_synthesis` and `mechanism_quality`. |
 | `mechanism_quality.py` | `classify_linkage` (Grashof condition, transmission-angle quality) and `practical_score`/`rank_practical` used to re-rank near-tied fit candidates. |
-| `identifiability_sweep.py` | The $N \times \sigma$ Monte Carlo sweep reproducing Table 1 (Section 5.2). Slow (~36 solver calls, several minutes). |
+| `identifiability_sweep.py` | The $N \times \sigma$ Monte Carlo sweep reproducing Table 1 (Section 5.2): exact-seeded vs. blind-restart vs. single-exact-seed success rates, with 95% Clopper-Pearson confidence intervals, across the primary linkage and two further linkages of different Grashof type. Slow (~260 solver calls; on the order of an hour). |
+| `make_paper_figures.py` | Draws the three explanatory figures of the paper that no other script produces: the linkage schematic, the workflow diagram, and the fit-versus-practicality plot of Section 5.1 (the last re-runs the noise-free demonstration, about a minute). |
 | `main.py` | Convenience wrapper that runs the above in the right order; see Usage. |
 
 There is no separate `validate_coupler_curve.py`, `synthesis_pipeline.py`, or
@@ -78,7 +82,10 @@ Or run each piece individually:
    polishes geometrically, and re-ranks by practicality.
 3. **Identifiability sweep (Table 1):**
    `python identifiability_sweep.py` -- the $N\in\{15,30,60\}$,
-   $\sigma\in\{0,0.002,0.005\}$ sensitivity study.
+   $\sigma\in\{0,0.002,0.005\}$ sensitivity study, benchmarked against a
+   blind-restart baseline and a single-exact-seed ablation, replicated on
+   two further linkages of different Grashof type. Reduce `TRIALS_PER_RUN`
+   at the top of the script for a quicker, noisier check.
 
 To use the solver on your own coupler-curve coefficients or task points,
 import `solve_from_polynomial` or `synthesize_from_points` directly; see
@@ -86,7 +93,15 @@ their docstrings for the expected input format.
 
 ## Citation
 
-If you use this code in your research, please cite the associated paper.
+If you use this code in your research, please cite the associated paper and,
+for the software itself, this repository. The DOI below is the concept DOI
+and always resolves to the latest release; cite a specific version's own
+DOI instead if you need to pin exactly which release you used.
+
+```
+A. Aannaque, aannaque/coupler-curve-synthesis, Zenodo.
+https://doi.org/10.5281/zenodo.22172112
+```
 
 ## License
 

@@ -296,28 +296,29 @@ def print_table(results, name):
 # 2b. Redundancy analysis: the 15 CCE coefficients k1..k15 come from only 9
 #     free linkage parameters, so a genuine coupler curve cannot specify all
 #     15 independently. A numeric rank check of the Jacobian of
-#     (m,h,b1,b2,c1,c2,l2,l3,l4) -> (k1,...,k15) is exactly 9 everywhere
-#     generic (see the development notes) -- i.e. valid coefficient-vectors
-#     form a smooth 9-dimensional variety inside the 15-dimensional space of
-#     all such sextic coefficients, so EXACTLY 6 independent algebraic
-#     relations must hold among k1..k15. The paper's own algorithm only ever
-#     consumes k1..k10 and k12 (11 numbers) to pin the 9 parameters, so:
-#       - 4 of the 6 relations are simply "k11, k13, k14, k15 are functions
-#         of k1..k10,k12" (the paper notes these 4 are unused, but never
-#         states -- or exploits -- that they are therefore *determined*);
-#       - the other 2 are hiding inside k1..k10,k12 itself: k7+k8 and
-#         k10+k12 are EXTRA combinations the paper never forms (it only uses
-#         k8-k6, k9-k7, k4 from {k6,k7,k8,k9}, and only k10-k12 from
-#         {k10,k12}), and both come out fully determined too, verified below
-#         to machine precision against six independent cognate solutions.
-#     All 6 are evaluated the same way: solve for the 9 parameters from
-#     k1..k10,k12 (as solve_case already does), then plug back into the
-#     *other* combinations of K_i/K_0 and compare to the given targets.
+#     (m,h,b1,b2,c1,c2,l2,l3,l4) -> (k1,...,k15) gives rank 9 at generic
+#     points, i.e. valid coefficient vectors form a smooth 9-dimensional
+#     variety inside the 15-dimensional space of sextic coefficients, so
+#     EXACTLY 6 independent algebraic relations hold among k1..k15.
+#
+#     The staged solver consumes exactly nine independent combinations of the
+#     coefficients:
+#         k1, k2, k4, k3-k5, k3+k5, k8-k6, k9-k7, k6+k9, k10-k12
+#     (a 9x9 Jacobian of these w.r.t. the nine parameters is nonsingular at
+#     generic points), so the remaining six coordinates -- a complement of
+#     those nine -- are determined by them:
+#         k11, k13, k14, k15, k10+k12, k6-k9
+#     (k6-k9 is one convenient choice of the fourth independent direction in
+#     the block {k6,k7,k8,k9}; note that k7+k8 would NOT do: it equals
+#     (k6+k9)+(k8-k6)-(k9-k7), an identity, hence satisfied by every input).
+#     All six are evaluated the same way: solve for the nine parameters from
+#     the nine used combinations (as solve_case does), then plug back into
+#     the six remaining combinations of K_i/K_0 and compare to the targets.
 # --------------------------------------------------------------------------
 _VALIDATION_ARGS = (m, h, b1, b2, c1, c2, l2, l3, l4)
 _VALIDATION_EXPRS = {
     'k11': K[11] / K[0], 'k13': K[13] / K[0], 'k14': K[14] / K[0], 'k15': K[15] / K[0],
-    'k7+k8': sp.cancel((K[7] + K[8]) / K[0]), 'k10+k12': sp.cancel((K[10] + K[12]) / K[0]),
+    'k6-k9': sp.cancel((K[6] - K[9]) / K[0]), 'k10+k12': sp.cancel((K[10] + K[12]) / K[0]),
 }
 _VALIDATION_FUNCS = {name: sp.lambdify(_VALIDATION_ARGS, e, 'numpy')
                       for name, e in _VALIDATION_EXPRS.items()}
@@ -327,13 +328,13 @@ def validate_coupler_curve(kstar, result):
     """Given one solved linkage `result` (a dict from solve_case/
     solve_from_polynomial) and the original `kstar` dict of 15 target
     coefficients, evaluate the 6 combinations NOT used by the solve
-    (k11, k13, k14, k15, k7+k8, k10+k12) and return their residuals against
+    (k11, k13, k14, k15, k6-k9, k10+k12) and return their residuals against
     the given targets. All ~0 confirms kstar is a genuine four-bar coupler
     curve; a non-negligible residual means it is not (no four-bar linkage
     traces that curve exactly -- e.g. it was fit/approximated, or corrupted)."""
     vals = tuple(float(result[str(s)]) for s in _VALIDATION_ARGS)
     targets = {'k11': kstar[11], 'k13': kstar[13], 'k14': kstar[14], 'k15': kstar[15],
-               'k7+k8': kstar[7] + kstar[8], 'k10+k12': kstar[10] + kstar[12]}
+               'k6-k9': kstar[6] - kstar[9], 'k10+k12': kstar[10] + kstar[12]}
     return {name: _VALIDATION_FUNCS[name](*vals) - float(targets[name]) for name in targets}
 
 
@@ -349,7 +350,7 @@ def solve_from_polynomial(k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13
     (i.e. the coefficient of x^6 is 1 -- divide your raw polynomial through by
     that coefficient first if it isn't), return the list of up to six
     dictionaries {m,h,b1,b2,c1,c2,l2,l3,l4} of four-bar linkages that trace
-    it. k11, k13, k14, k15 -- and, less obviously, k7+k8 and k10+k12 -- are
+    it. k11, k13, k14, k15 -- and, less obviously, k6-k9 and k10+k12 -- are
     NOT used by the solve (see the redundancy-analysis note above) but are
     returned alongside a residual check (all 6, not just the 4 the paper
     points out) so you can confirm the given polynomial is actually a
