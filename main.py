@@ -10,11 +10,11 @@ it directly, e.g. `python coupler_curve_synthesis.py`) so behavior here is
 exactly what a reviewer running the individual scripts by hand would see.
 
 Usage:
-    python main.py             baseline validation + this paper's Fig. 1 and
-                                Fig. 2 (roughly 1-2 minutes)
-    python main.py --sweep     also reproduce Table 1, the identifiability
-                                sweep (slow: several minutes; ~36 solver
-                                calls)
+    python main.py             baseline validation + this paper's Fig. 3 and
+                                Fig. 4 (roughly 1-2 minutes)
+    python main.py --sweep     also reproduce Table 4, the identifiability
+                                sweep (slow: on the order of an hour; ~260
+                                solver calls)
 """
 import argparse
 import subprocess
@@ -30,7 +30,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                       formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--sweep', action='store_true',
-                         help='also run identifiability_sweep.py (Table 1; several minutes)')
+                         help='also run identifiability_sweep.py (Table 4; slow, on the order of an hour)')
     args = parser.parse_args()
 
     run('coupler_curve_synthesis.py',
@@ -39,20 +39,20 @@ def main():
         "codimension-6 redundancy certificate example (this paper's Section 3)")
 
     run('precision_point_synthesis.py',
-        "Step 2/3: precision-point synthesis demos -> this paper's Fig. 1 "
-        "(noise-free recovery) and Fig. 2 (noisy recovery, Section 4)")
+        "Step 2/3: precision-point synthesis demos -> this paper's Fig. 3 "
+        "(noise-free recovery) and Fig. 4 (noisy recovery, Section 4)")
 
     if args.sweep:
         run('identifiability_sweep.py',
-            "Step 3/3: identifiability sweep -> this paper's Table 1 "
-            "(Section 5.2; slow, ~36 solver calls)")
+            "Step 3/3: identifiability sweep -> this paper's Table 4 "
+            "(Section 5.2; slow, ~260 solver calls)")
     else:
-        print("\nSkipping the identifiability sweep (Table 1) -- pass --sweep "
-              "to run it (several minutes).")
+        print("\nSkipping the identifiability sweep (Table 4) -- pass --sweep "
+              "to run it (on the order of an hour).")
 
     print("\nDone. Generated figures: fig3_case1_loop1.png, fig4_case1_loop2.png, "
           "fig5_case2.png (Wu et al. reproduction), demoA_exact_points.png "
-          "(paper Fig. 1), demoB_noisy_points.png (paper Fig. 2).")
+          "(paper Fig. 3), demoB_noisy_points.png (paper Fig. 4).")
 
 
 if __name__ == '__main__':

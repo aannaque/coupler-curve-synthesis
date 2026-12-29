@@ -1,6 +1,6 @@
 # Fully Analytical Four-Bar Coupler-Curve Synthesis
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.22172112.svg)](https://doi.org/10.5281/zenodo.22172112)
+[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.22172112-blue)](https://doi.org/10.5281/zenodo.22172112)
 
 Reference Python implementation for the paper:
 **"Algebraic Redundancy, Point-Based Extensions, and Practical Selection for
@@ -15,7 +15,7 @@ providing:
 * An independent symbolic re-derivation of the coupler-curve equation (CCE)
   coefficients using `sympy` (not taken from the original paper's
   intermediate formulas), verified to reproduce their Tables 1-4 and Figs.
-  3-5 exactly.
+  3-5 to within the rounding of the published values (paper, Appendix A).
 * A search-free algebraic validity certificate for any 15-coefficient CCE:
   six residuals (k11, k13, k14, k15, k6-k9, k10+k12) that vanish for a genuine
   coupler curve -- the four coefficients the original method leaves unused
@@ -47,9 +47,9 @@ in a process.
 | File | Role |
 |---|---|
 | `coupler_curve_synthesis.py` | Core re-derivation of the CCE, `solve_case`/`solve_from_polynomial` (the exact solver), `validate_coupler_curve` (the six-relation redundancy certificate), and reproduction of Wu et al.'s Tables 1-4 and Figs. 3-5. |
-| `precision_point_synthesis.py` | The fit-seed-polish pipeline (`synthesize_from_points`) and the noise-free/noisy demonstrations that produce this paper's Fig. 1 and Fig. 2. Imports `coupler_curve_synthesis` and `mechanism_quality`. |
+| `precision_point_synthesis.py` | The fit-seed-polish pipeline (`synthesize_from_points`) and the noise-free/noisy demonstrations that produce this paper's Fig. 3 and Fig. 4. Imports `coupler_curve_synthesis` and `mechanism_quality`. |
 | `mechanism_quality.py` | `classify_linkage` (Grashof condition, transmission-angle quality) and `practical_score`/`rank_practical` used to re-rank near-tied fit candidates. |
-| `identifiability_sweep.py` | The $N \times \sigma$ Monte Carlo sweep reproducing Table 1 (Section 5.2): exact-seeded vs. blind-restart vs. single-exact-seed success rates, with 95% Clopper-Pearson confidence intervals, across the primary linkage and two further linkages of different Grashof type. Slow (~260 solver calls; on the order of an hour). |
+| `identifiability_sweep.py` | The $N \times \sigma$ Monte Carlo sweep reproducing Table 4 (Section 5.2): exact-seeded vs. blind-restart vs. single-exact-seed success rates, with 95% Clopper-Pearson confidence intervals, across the primary linkage and two further linkages of different Grashof type. Slow (~260 solver calls; on the order of an hour). |
 | `make_paper_figures.py` | Draws the three explanatory figures of the paper that no other script produces: the linkage schematic, the workflow diagram, and the fit-versus-practicality plot of Section 5.1 (the last re-runs the noise-free demonstration, about a minute). |
 | `main.py` | Convenience wrapper that runs the above in the right order; see Usage. |
 
@@ -65,8 +65,8 @@ plotting script.
 Simplest path -- run everything in order:
 
 ```
-python main.py            # baseline validation + Fig. 1 and Fig. 2 (~1-2 min)
-python main.py --sweep    # also reproduce Table 1 (slow: several minutes)
+python main.py            # baseline validation + Fig. 3 and Fig. 4 (~1-2 min)
+python main.py --sweep    # also reproduce Table 4 (slow: several minutes)
 ```
 
 Or run each piece individually:
@@ -76,11 +76,11 @@ Or run each piece individually:
    and Figs. 3-5, then runs the codimension-6 validity check
    (`validate_coupler_curve`) on both their worked example and an
    independently generated linkage.
-2. **Precision-point synthesis (Fig. 1, Fig. 2):**
+2. **Precision-point synthesis (Fig. 3, Fig. 4):**
    `python precision_point_synthesis.py` -- fits a sextic to sampled points
    from a known linkage (noise-free, then noisy), seeds the exact solver,
    polishes geometrically, and re-ranks by practicality.
-3. **Identifiability sweep (Table 1):**
+3. **Identifiability sweep (Table 4):**
    `python identifiability_sweep.py` -- the $N\in\{15,30,60\}$,
    $\sigma\in\{0,0.002,0.005\}$ sensitivity study, benchmarked against a
    blind-restart baseline and a single-exact-seed ablation, replicated on

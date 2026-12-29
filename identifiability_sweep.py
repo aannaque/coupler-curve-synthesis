@@ -1,5 +1,5 @@
 """
-Reproduces Table 1 of the paper (Section 5.2): how many points / how much
+Reproduces Table 4 of the paper (Section 5.2): how many points / how much
 noise does the exact-seeded fit pipeline (precision_point_synthesis.py)
 actually need before the recovered linkage reliably matches the ground
 truth, and how much of that reliability is specifically due to (a) seeding
@@ -19,7 +19,7 @@ three success rates are tracked per (N, sigma) cell:
                    within the point cloud's bounding box, polished by the
                    identical procedure -- a size-matched baseline
 
-Table 1 pools two independent runs (different RNG seeds) of ten trials
+Table 4 pools two independent runs (different RNG seeds) of ten trials
 per cell into n=20 for tighter statistics, and reports 95% Clopper-Pearson
 confidence intervals rather than point estimates alone. The same pipeline
 is then repeated at N=30 for two further linkages of different Grashof
@@ -197,7 +197,7 @@ def main():
                   f"best_exact={r['best_exact']}/{r['n']} best_blind={r['best_blind']}/{r['n']} "
                   f"[{time.time()-t0:.0f}s, total {time.time()-t00:.0f}s]", flush=True)
 
-    print("\n=== SUMMARY (Table 1 + text figures of Section 5.2) ===")
+    print("\n=== SUMMARY (Table 4 + text figures of Section 5.2) ===")
     print(f"{'cell':>28}  {'single':>16}  {'best_exact':>18}  {'best_blind':>16}")
     for k, r in {**primary, **generality}.items():
         n = r['n']
