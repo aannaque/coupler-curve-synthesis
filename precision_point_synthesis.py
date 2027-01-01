@@ -10,8 +10,8 @@ should pass through/near. This module closes that gap in three stages:
              standard linear least-squares fit for the unconstrained curve
              (no realizability constraint enforced yet).
   2. SEED  - feed that fitted curve straight into solve_case(): it returns up
-             to six algebraically exact candidate linkages (three cognates x
-             two assembly branches). This is the key benefit over blind
+             to six algebraically exact candidate linkages (three cognates,
+             each listed twice with the fixed pivots B and C exchanged). This is the key benefit over blind
              optimization -- it supplies several genuinely different,
              globally-spread starting points instead of one arbitrary guess,
              so a subsequent local optimizer is far less likely to get stuck
@@ -70,58 +70,107 @@ def fit_sextic_from_points(points):
 
 
 # --------------------------------------------------------------------------
-# Stage 3 support: fast vectorized forward kinematics + geometric residual
-# (a numpy re-implementation of coupler_curve_synthesis.trace_linkage, which
-# uses a Python for-loop unsuitable for repeated calls inside an optimizer)
+# Stage 3 support: vectorized forward kinematics + geometric residual
+#
+# The curve is represented by POLYLINES. The input-crank angle is not sampled
+# uniformly: the assemblable angle range is found analytically and sampled
+# with cosine clustering at its ends, which are the dead points where the
+# coupler point moves infinitely fast with respect to the crank angle. A
+# uniform sweep leaves gaps there (errors of order 1e-2 for a linkage driven
+# through a rocking link), which biases the fit and makes two labellings of
+# one and the same mechanism look different.
 # --------------------------------------------------------------------------
-def _trace_vectorized(p, n=800):
-    """p = (m,h,b1,b2,c1,c2,l2,l3,l4). Returns (M,2) array of coupler-point
-    samples over both assembly branches of the DC dyad, or None if the
-    linkage cannot be assembled at all (circles never intersect)."""
+def _crank_pieces(p, n):
+    """Crank angles (at B) covering the assemblable range, as a list of
+    monotone pieces with n samples each; None if it cannot be assembled."""
+    _, _, b1v, b2v, c1v, c2v, l2v, l3v, l4v = p
+    l1v = max(np.hypot(c1v - b1v, c2v - b2v), 1e-9)
+    l2v = max(l2v, 1e-9)
+    phi = np.arctan2(c2v - b2v, c1v - b1v)
+    base = l1v ** 2 + l2v ** 2
+    lo = (base - (l3v + l4v) ** 2) / (2 * l1v * l2v)   # lower bound on cos(beta-phi)
+    hi = (base - (l3v - l4v) ** 2) / (2 * l1v * l2v)   # upper bound on cos(beta-phi)
+    if lo > 1 or hi < -1:
+        return None
+    psi_min = np.arccos(min(hi, 1.0))
+    psi_max = np.arccos(max(lo, -1.0))
+    if hi >= 1 and lo <= -1:                  # the crank turns fully
+        ends = [(0.0, np.pi), (np.pi, 2 * np.pi)]
+    elif hi >= 1:                             # one arc centred on phi
+        ends = [(-psi_max, 0.0), (0.0, psi_max)]
+    elif lo <= -1:                            # one arc centred on phi + pi
+        ends = [(psi_min, np.pi), (np.pi, 2 * np.pi - psi_min)]
+    else:                                     # two mirror-image arcs
+        ends = [(psi_min, psi_max), (-psi_max, -psi_min)]
+    w = 0.5 * (1 - np.cos(np.linspace(0, np.pi, n)))
+    return [phi + a + (b - a) * w for a, b in ends]
+
+
+def _trace_polylines(p, n=1000):
+    """p = (m,h,b1,b2,c1,c2,l2,l3,l4). Returns a list of (n//2,2) polylines,
+    covering both assembly branches of the DC dyad, or None."""
     mv, hv, b1v, b2v, c1v, c2v, l2v, l3v, l4v = p
-    beta = np.linspace(0, 2 * np.pi, n)
-    Ax = b1v + l2v * np.cos(beta)
-    Ay = b2v + l2v * np.sin(beta)
-    vx, vy = c1v - Ax, c2v - Ay
-    d = np.hypot(vx, vy)
-    valid = (d > 1e-9) & (d <= l3v + l4v) & (d >= abs(l3v - l4v))
-    if not np.any(valid):
+    pieces = _crank_pieces(p, max(n // 2, 8))
+    if pieces is None:
         return None
-    Ax, Ay, vx, vy, d = Ax[valid], Ay[valid], vx[valid], vy[valid], d[valid]
-    a_ = (l3v ** 2 - l4v ** 2 + d ** 2) / (2 * d)
-    h_sq = l3v ** 2 - a_ ** 2
-    ok = h_sq >= 0
-    if not np.any(ok):
-        return None
-    Ax, Ay, vx, vy, d, a_, h_sq = (arr[ok] for arr in (Ax, Ay, vx, vy, d, a_, h_sq))
-    h_ = np.sqrt(h_sq)
-    midx, midy = Ax + a_ * vx / d, Ay + a_ * vy / d
-    perpx, perpy = -vy / d, vx / d
     out = []
-    for sign in (1, -1):
-        Dx, Dy = midx + sign * h_ * perpx, midy + sign * h_ * perpy
-        theta = np.arctan2(Dy - Ay, Dx - Ax)
-        ct, st = np.cos(theta), np.sin(theta)
-        out.append(np.column_stack([Ax + ct * mv - st * hv, Ay + st * mv + ct * hv]))
-    return np.vstack(out)
+    for beta in pieces:
+        Ax = b1v + l2v * np.cos(beta)
+        Ay = b2v + l2v * np.sin(beta)
+        vx, vy = c1v - Ax, c2v - Ay
+        d = np.maximum(np.hypot(vx, vy), 1e-12)
+        a_ = (l3v ** 2 - l4v ** 2 + d ** 2) / (2 * d)
+        h_ = np.sqrt(np.maximum(l3v ** 2 - a_ ** 2, 0.0))
+        midx, midy = Ax + a_ * vx / d, Ay + a_ * vy / d
+        perpx, perpy = -vy / d, vx / d
+        for sign in (1, -1):
+            Dx, Dy = midx + sign * h_ * perpx, midy + sign * h_ * perpy
+            theta = np.arctan2(Dy - Ay, Dx - Ax)
+            ct, st = np.cos(theta), np.sin(theta)
+            out.append(np.column_stack([Ax + ct * mv - st * hv, Ay + st * mv + ct * hv]))
+    return out
 
 
-def geometric_residual(p, points, n_trace=800):
-    """Vector of nearest-point-on-curve distances for each target point --
-    the residual scipy.optimize.least_squares minimizes the sum of squares
-    of. Returns a large constant residual (not a crash) if `p` cannot be
-    assembled, so the optimizer can still take a gradient step away from it."""
-    curve_pts = _trace_vectorized(p, n=n_trace)
-    if curve_pts is None or len(curve_pts) < 3:
+def _trace_vectorized(p, n=1000):
+    """The same curve as one (M,2) array for plotting, with NaN rows between
+    polylines so that no spurious chords are drawn."""
+    lines = _trace_polylines(p, n)
+    if lines is None:
+        return None
+    gap = np.full((1, 2), np.nan)
+    return np.vstack([np.vstack([line, gap]) for line in lines])
+
+
+def geometric_residual(p, points, n_trace=1000):
+    """Vector of point-to-curve distances for each target point -- the residual
+    scipy.optimize.least_squares minimizes the sum of squares of. Returns a
+    large constant residual (not a crash) if `p` cannot be assembled."""
+    lines = _trace_polylines(p, n=n_trace)
+    if lines is None:
         return np.full(len(points), 1.0)
-    dists, _ = cKDTree(curve_pts).query(points)
-    return dists
+    verts = np.vstack(lines)
+    size = len(lines[0])
+    first = np.arange(len(verts)) % size == 0
+    last = np.arange(len(verts)) % size == size - 1
+    idx = np.arange(len(verts))
+    nxt = np.where(last, idx, idx + 1)
+    prv = np.where(first, idx, idx - 1)
+    _, near = cKDTree(verts).query(points, k=4)
+    # distance to the segments on either side of the nearest few vertices
+    i0 = np.concatenate([near, prv[near]], axis=1)
+    i1 = np.concatenate([nxt[near], near], axis=1)
+    a, b = verts[i0], verts[i1]
+    ab = b - a
+    ap = points[:, None, :] - a
+    t = np.clip((ap * ab).sum(-1) / np.maximum((ab * ab).sum(-1), 1e-300), 0.0, 1.0)
+    diff = ap - t[..., None] * ab
+    return np.sqrt((diff * diff).sum(-1).min(axis=1))
 
 
 # --------------------------------------------------------------------------
 # Full pipeline
 # --------------------------------------------------------------------------
-def synthesize_from_points(points, n_trace=2000, verbose=True, max_nfev=300, bound_scale=6.0):
+def synthesize_from_points(points, n_trace=1000, verbose=True, max_nfev=300, bound_scale=6.0):
     """Fit -> six algebraic seeds -> geometric polish -> rank by fit RMS.
     Returns a list of dicts (sorted best-first), each with keys m,h,b1,b2,
     c1,c2,l2,l3,l4, plus 'rms' (geometric RMS distance to the input points)
@@ -163,16 +212,16 @@ def synthesize_from_points(points, n_trace=2000, verbose=True, max_nfev=300, bou
     return results
 
 
-def rank_practical(results, rms_tolerance=1.5):
-    """Among candidates whose RMS is within `rms_tolerance`x the best RMS
-    (i.e. statistically about as good a fit), re-sort by practical_score so
-    a real crank-rocker with a healthy transmission angle is preferred over
-    an equally-fitting but unbuildable/poor-quality mechanism."""
+def rank_practical(results, rms_tolerance=1.5, rms_floor=1e-4):
+    """Among candidates whose RMS is within `rms_tolerance`x the best RMS (or
+    below `rms_floor`, where ratios only compare round-off), i.e. about as good
+    a fit, re-sort by practical_score so that a real crank-rocker with a
+    healthier transmission angle is preferred."""
     if not results:
         return results
-    best_rms = results[0]['rms']
-    tied = [r for r in results if r['rms'] <= best_rms * rms_tolerance]
-    rest = [r for r in results if r['rms'] > best_rms * rms_tolerance]
+    limit = max(results[0]['rms'] * rms_tolerance, rms_floor)
+    tied = [r for r in results if r['rms'] <= limit]
+    rest = [r for r in results if r['rms'] > limit]
     tied.sort(key=lambda r: practical_score(r['quality']))
     return tied + rest
 
@@ -222,7 +271,7 @@ def print_synthesis_table(results, name="synthesis result", top=None):
 # --------------------------------------------------------------------------
 def demo_exact_points():
     """No noise: confirms the pipeline recovers the ground-truth linkage
-    (up to cognate/branch ambiguity) essentially exactly."""
+    (up to the six equivalent cognate/labelling solutions) essentially exactly."""
     from coupler_curve_synthesis import trace_linkage
     print("=== Demo A: exact (noise-free) points sampled from a known linkage ===")
     truth = dict(m=0.12, h=0.22, b1=0.05, b2=-0.03, c1=0.31, c2=0.02, l2=0.28, l3=0.33, l4=0.19)
@@ -238,16 +287,12 @@ def demo_exact_points():
     print(f"Best candidate max-parameter error vs ground truth: {err:.4f}  (rms fit={best['rms']:.2e})\n")
 
     practical = rank_practical(results, rms_tolerance=1.2)
-    if practical[0] is not results[0]:
-        print("Practicality re-rank changes the top pick: the best-FIT candidate "
-              f"is not a true crank ({results[0]['quality']['grashof']}), but a "
-              f"nearly-as-good fit is ({practical[0]['quality']['grashof']}, "
-              f"rms={practical[0]['rms']:.5f} vs {results[0]['rms']:.5f}).")
-        print("Whether that trade is worth it depends on whether the design truly")
-        print("needs l2 to be a continuously-driven crank.\n")
+    print(f"All candidates fit exactly (max RMS {max(r['rms'] for r in results):.1e}); "
+          f"after re-ranking by practicality the first is: {practical[0]['quality']['grashof']}, "
+          f"worst transmission deviation {practical[0]['quality']['worst_transmission_deviation_deg']} deg.\n")
 
     plot_synthesis(pts, results, truth, top_n=1, fname='demoA_exact_points.png',
-                    title='Demo A: exact points -> near-perfect recovery')
+                    title='Demo A: exact points -> exact recovery')
 
 
 def demo_noisy_points():
@@ -280,7 +325,7 @@ def demo_noisy_points():
     print("mechanism that isn't a true crank or is near a jamming configuration.\n")
 
     plot_synthesis(pts, results, truth, top_n=3, fname='demoB_noisy_points.png',
-                    title='Demo B: noisy points -> several distinct near-equal fits')
+                    title='Demo B: noisy points -> distinct linkages, similar fit')
 
 
 if __name__ == '__main__':

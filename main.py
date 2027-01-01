@@ -12,9 +12,9 @@ exactly what a reviewer running the individual scripts by hand would see.
 Usage:
     python main.py             baseline validation + this paper's Fig. 3 and
                                 Fig. 4 (roughly 1-2 minutes)
-    python main.py --sweep     also reproduce Table 4, the identifiability
-                                sweep (slow: on the order of an hour; ~260
-                                solver calls)
+    python main.py --sweep     also reproduce Table 5, the identifiability
+                                sweep; trials already saved in
+                                identifiability_results.jsonl are reused
 """
 import argparse
 import subprocess
@@ -30,7 +30,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                       formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--sweep', action='store_true',
-                         help='also run identifiability_sweep.py (Table 4; slow, on the order of an hour)')
+                         help='also run identifiability_sweep.py (Table 5; slow, on the order of an hour)')
     args = parser.parse_args()
 
     run('coupler_curve_synthesis.py',
@@ -44,10 +44,10 @@ def main():
 
     if args.sweep:
         run('identifiability_sweep.py',
-            "Step 3/3: identifiability sweep -> this paper's Table 4 "
-            "(Section 5.2; slow, ~260 solver calls)")
+            "Step 3/3: identifiability sweep -> this paper's Table 5 "
+            "(Section 5.2; saved trials are reused)")
     else:
-        print("\nSkipping the identifiability sweep (Table 4) -- pass --sweep "
+        print("\nSkipping the identifiability sweep (Table 5) -- pass --sweep "
               "to run it (on the order of an hour).")
 
     print("\nDone. Generated figures: fig3_case1_loop1.png, fig4_case1_loop2.png, "

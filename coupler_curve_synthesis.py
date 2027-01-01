@@ -295,11 +295,13 @@ def print_table(results, name):
 # --------------------------------------------------------------------------
 # 2b. Redundancy analysis: the 15 CCE coefficients k1..k15 come from only 9
 #     free linkage parameters, so a genuine coupler curve cannot specify all
-#     15 independently. A numeric rank check of the Jacobian of
-#     (m,h,b1,b2,c1,c2,l2,l3,l4) -> (k1,...,k15) gives rank 9 at generic
-#     points, i.e. valid coefficient vectors form a smooth 9-dimensional
-#     variety inside the 15-dimensional space of sextic coefficients, so
-#     EXACTLY 6 independent algebraic relations hold among k1..k15.
+#     15 independently. The Jacobian of
+#     (m,h,b1,b2,c1,c2,l2,l3,l4) -> (k1,...,k15) cannot have rank above 9
+#     (nine parameters), and exact_rank_proof() below shows in rational
+#     arithmetic that its rank is 9 at one point, hence at generic points.
+#     Valid coefficient vectors therefore form a 9-dimensional set inside the
+#     15-dimensional space of sextic coefficients: EXACTLY 6 independent
+#     algebraic relations hold among k1..k15.
 #
 #     The staged solver consumes exactly nine independent combinations of the
 #     coefficients:
@@ -322,6 +324,26 @@ _VALIDATION_EXPRS = {
 }
 _VALIDATION_FUNCS = {name: sp.lambdify(_VALIDATION_ARGS, e, 'numpy')
                       for name, e in _VALIDATION_EXPRS.items()}
+
+
+def exact_rank_proof(point=(12, 22, 5, -3, 31, 2, 28, 33, 19), denominator=100):
+    """Exact (rational-arithmetic) ranks at one parameter point of the 15x9
+    Jacobian of (parameters) -> (k1..k15) and of the 9x9 Jacobian of the nine
+    combinations used by the solver. A rank attained at one point is attained
+    generically, so the pair (9, 9) proves the codimension-6 statement."""
+    at = {s: sp.Rational(v, denominator) for s, v in zip(_VALIDATION_ARGS, point)}
+    k0 = K[0].subs(at)
+    dk0 = [sp.diff(K[0], s).subs(at) for s in _VALIDATION_ARGS]
+    rows = []
+    for i in range(1, 16):
+        ki = K[i].subs(at)
+        rows.append([(sp.diff(K[i], s).subs(at) * k0 - ki * dk0[j]) / k0 ** 2
+                     for j, s in enumerate(_VALIDATION_ARGS)])
+    J = sp.Matrix(rows)
+    row = lambda i: J.row(i - 1)
+    U = sp.Matrix.vstack(row(1), row(2), row(4), row(3) - row(5), row(8) - row(6),
+                         row(9) - row(7), row(3) + row(5), row(6) + row(9), row(10) - row(12))
+    return J.rank(), U.rank()
 
 
 def validate_coupler_curve(kstar, result):
@@ -496,6 +518,8 @@ if __name__ == '__main__':
 
     res2 = solve_case(case2_kstar, 'Case 2')
     print_table(res2, 'Case 2 (cf. Table 4)')
+
+    print("Exact Jacobian ranks (all coefficients, used combinations):", exact_rank_proof())
 
     # Identify rows of res1 matching Table 2's numbering (1..6) so that we
     # reproduce "Fig. 3: cognates from solutions 1,3,5" and

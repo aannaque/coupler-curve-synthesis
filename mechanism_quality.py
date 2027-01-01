@@ -89,23 +89,15 @@ def classify_linkage(params, n=2000):
         return dict(l1=round(l1, 4), grashof=gtype, l2_is_crank=l2_is_crank,
                     assemblable_fraction_pct=0.0, worst_transmission_deviation_deg=None)
 
-    Ax, Ay, vx, vy, d = Ax[valid], Ay[valid], vx[valid], vy[valid], d[valid]
-    a_ = (l3 ** 2 - l4 ** 2 + d ** 2) / (2 * d)
-    h_sq = l3 ** 2 - a_ ** 2
-    ok = h_sq >= 0
-    Ax, Ay, vx, vy, d, a_, h_sq = (arr[ok] for arr in (Ax, Ay, vx, vy, d, a_, h_sq))
-    hh = np.sqrt(h_sq)
-    midx, midy = Ax + a_ * vx / d, Ay + a_ * vy / d
-    perpx, perpy = -vy / d, vx / d
-
-    worst_dev = 0.0
-    for sign in (1, -1):
-        Dx, Dy = midx + sign * hh * perpx, midy + sign * hh * perpy
-        DA = np.column_stack([Ax - Dx, Ay - Dy])
-        DC = np.column_stack([c1 - Dx, c2 - Dy])
-        cosang = np.clip(np.sum(DA * DC, axis=1) / (l3 * l4), -1, 1)
-        ang = np.degrees(np.arccos(cosang))
-        worst_dev = max(worst_dev, float(np.max(np.abs(90 - ang))))
+    # The transmission angle mu at D depends only on d = |AC|:
+    #     cos(mu) = (l3^2 + l4^2 - d^2) / (2 l3 l4),
+    # and is monotone in d, so its extremes are at the ends of the range of d
+    # reached by the linkage. No sampling is needed (a sampled sweep misses the
+    # dead points, where the deviation is exactly 90 degrees).
+    d_lo = max(abs(l1 - l2), abs(l3 - l4))
+    d_hi = min(l1 + l2, l3 + l4)
+    ends = np.clip((l3 ** 2 + l4 ** 2 - np.array([d_lo, d_hi]) ** 2) / (2 * l3 * l4), -1, 1)
+    worst_dev = float(np.max(np.abs(90.0 - np.degrees(np.arccos(ends)))))
 
     return dict(l1=round(l1, 4), grashof=gtype, l2_is_crank=l2_is_crank,
                 assemblable_fraction_pct=assemblable_pct,

@@ -1,16 +1,9 @@
 """
-Generates the three explanatory figures of the paper that are not produced
-by the other scripts:
+Generates the two explanatory figures of the paper that are not produced by the
+other scripts:
 
   fig_linkage_schematic.png  - geometry and notation used throughout (Sec. 2.1)
   fig_pipeline.png           - fit -> seed -> polish -> classify workflow (Sec. 4)
-  fig_rerank.png             - fit quality vs. practicality of the six candidates
-                               of the noise-free demonstration (Sec. 5.1)
-
-The first two are pure drawings. The third re-runs the noise-free
-demonstration of precision_point_synthesis.py (same ground truth, same
-25 sampled points) and plots the result, so it takes about as long as that
-demonstration (one to two minutes).
 """
 import numpy as np
 import matplotlib
@@ -113,7 +106,7 @@ def pipeline_chart(fname="fig_pipeline.png"):
     boxes = [
         (0.5, "Task points\n$(x_i,y_i)$,\n$i=1,\\ldots,N$\n$N\\geq 15$", "#f1f1f1"),
         (20.9, "Linear\nleast-squares fit\nof $k_1,\\ldots,k_{15}$\n(Eq. 1 is linear\nin the $k_i$)", "#dbe9f6"),
-        (41.3, "Exact solver of\nWu et al.:\nup to six\nseed linkages", "#dbe9f6"),
+        (41.3, "Exact solver of\nWu et al.:\nseed\nlinkages", "#dbe9f6"),
         (61.7, "Geometric polish\nof every seed\n(point-to-curve\nleast squares)", "#dbe9f6"),
         (82.1, "Rank by RMS;\nGrashof and\ntransmission-angle\nclassifier", "#e4f3e1"),
     ]
@@ -147,46 +140,6 @@ def pipeline_chart(fname="fig_pipeline.png"):
     print("saved", fname)
 
 
-# ---------------------------------------------------------------------------
-# 3. Re-ranking visualisation (re-runs the noise-free demonstration)
-# ---------------------------------------------------------------------------
-def rerank_figure(fname="fig_rerank.png"):
-    from coupler_curve_synthesis import trace_linkage
-    from precision_point_synthesis import synthesize_from_points
-
-    truth = dict(m=0.12, h=0.22, b1=0.05, b2=-0.03, c1=0.31, c2=0.02, l2=0.28, l3=0.33, l4=0.19)
-    branch0 = trace_linkage(truth, n=4000)[0]
-    rng = np.random.default_rng(7)
-    pts = branch0[rng.choice(len(branch0), size=25, replace=False)]
-    results = synthesize_from_points(pts, verbose=False)   # sorted by RMS
-
-    best = results[0]["rms"]
-    fig, ax = plt.subplots(figsize=(5.6, 3.9))
-    for rank, r in enumerate(results, 1):
-        q = r["quality"]
-        crank = q["l2_is_crank"]
-        ax.scatter(r["rms"] / best, q["worst_transmission_deviation_deg"],
-                   s=90, marker="o" if crank else "s",
-                   c="#2a9d8f" if crank else "#e76f51", edgecolor="k", zorder=3)
-        dx, dy = {1: (-13, -15), 2: (7, 6), 3: (-14, 8), 4: (7, 8)}.get(rank, (8, 5))
-        ax.annotate(str(rank), (r["rms"] / best, q["worst_transmission_deviation_deg"]),
-                    textcoords="offset points", xytext=(dx, dy), fontsize=9)
-    ax.set_ylim(78.5, 91.5)
-    ax.axvline(1.2, color="0.4", ls="--", lw=1)
-    ax.text(1.23, 85.0, "tie window:\nRMS $\\leq 1.2\\times$ best\n(left of the dashed line)", fontsize=8, color="0.3", va="center")
-    ax.scatter([], [], marker="o", c="#2a9d8f", edgecolor="k", s=70, label="input link $AB$ is a true crank")
-    ax.scatter([], [], marker="s", c="#e76f51", edgecolor="k", s=70, label="not a crank (rocks only)")
-    ax.set_xlabel("geometric RMS fit error / best RMS  (rank by fit shown on each marker)")
-    ax.set_ylabel("worst $|90^\\circ-\\mu|$ over the cycle (deg)")
-    ax.legend(fontsize=8, loc="lower right")
-    ax.grid(alpha=0.25)
-    fig.tight_layout(); fig.savefig(fname, dpi=200, bbox_inches="tight", pad_inches=0.04); plt.close(fig)
-    print("saved", fname)
-    for i, r in enumerate(results, 1):
-        print(i, f"rms={r['rms']:.5f}", r["quality"])
-
-
 if __name__ == "__main__":
     linkage_schematic()
     pipeline_chart()
-    rerank_figure()
